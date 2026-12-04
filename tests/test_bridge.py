@@ -5,7 +5,7 @@ import time
 import unittest
 from pathlib import Path
 
-from memo_bridge import export, ingest, inbox, projects as proj
+from memo_bridge import core, export, ingest, inbox, projects as proj
 from memo_bridge.config import Config
 from memo_bridge.redact import redact
 
@@ -49,12 +49,13 @@ class ExportTests(Base):
         self.assertIn("alpha", cat)
         self.assertNotIn("alpha body", cat)
 
-    def test_core_is_opt_in_by_tag(self):
+    def test_core_is_opt_in_by_selection(self):
         export.run_export(self.cfg)
-        core = (self.share / "CORE.md").read_text()
-        self.assertIn("inbox/requests/share-", core)
-        self.assertNotIn("Prefers caveman", core)  # untagged _global memory must NOT leak
-        write_mem(self.vault, "_global", "h" * 32, "Curated pref", "Short answers", "preference", tags=["share:core"])
+        text = (self.share / "CORE.md").read_text()
+        self.assertIn("inbox/requests/share-", text)
+        self.assertNotIn("Prefers caveman", text)  # untagged _global memory must NOT leak
+        write_mem(self.vault, "_global", "h" * 32, "Curated pref", "Short answers", "preference")
+        core.add(self.cfg, "h" * 32)
         export.run_export(self.cfg)
         self.assertIn("Curated pref", (self.share / "CORE.md").read_text())
 

@@ -9,10 +9,14 @@ from .vault import STAGING_TAGS, Memory, iter_memories
 
 
 def list_staging(cfg: Config) -> List[Memory]:
+    """Only notes created by memo-bridge (staging + src:<client>)."""
     return [m for m in iter_memories(cfg.vault, include_staging=True) if m.is_staging]
 
 
 def _find(cfg: Config, prefix: str) -> Optional[Memory]:
+    """Resolve an id prefix to exactly one bridge-created note. Anything else is untouchable."""
+    if len(prefix) < 6:
+        return None
     hits = [m for m in list_staging(cfg) if m.id.startswith(prefix)]
     return hits[0] if len(hits) == 1 else None
 

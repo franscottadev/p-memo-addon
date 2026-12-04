@@ -2,48 +2,30 @@
 from __future__ import annotations
 
 import argparse
+import re
+import shutil
+import subprocess
 import sys
 import time
 from typing import Optional
 
-from . import __version__, audit, config, export, ingest, inbox, memo_cli, projects as proj
+from . import __version__, audit, config, core, doctor, export, ingest, inbox, launchd, projects as proj
 from .vault import UNSCOPED, iter_memories, slug
 
-INSTRUCTIONS = """\
-Paste this into the ChatGPT Project / GPT instructions and the Claude Project instructions
-(with the Google Drive connector enabled):
-
-  Before answering anything about the user, read `memo-share/CORE.md` in Google Drive and follow its rules.
-  To use memories from another project, list the options in `memo-share/PROJECTS.md`, ask the user which
-  one, then create the request file described in CORE.md. To remember something, create one new note
-  file in `memo-share/inbox/` (never edit or delete existing files).
-"""
+REPO_URL = "https://github.com/franscottadev/p-memo-addon.git"
 
 
 def _cfg() -> config.Config:
     return config.load()
 
 
-def cmd_init(a) -> int:
-    path = config.save_config(a.vault, a.share_root)
-    cfg = _cfg()
-    ingest.ensure_dirs(cfg)
-    res = export.run_export(cfg)
-    print(f"config:      {path}")
-    print(f"vault:       {cfg.vault}")
-    print(f"share root:  {cfg.share_root}")
-    if "CloudStorage" not in str(cfg.share_root):
-        print("WARNING: Google Drive for Desktop folder not found; using a local folder (not synced).")
-        print("         Install Google Drive for Desktop, then re-run: memo-bridge init")
-    print(f"exported:    {res['changed']} files written (CORE.md = protocol only; PROJECTS.md catalog NOT published yet)")
-    names = sorted({m.project for m in iter_memories(cfg.vault)} - {UNSCOPED})
-    print(f"\n{len(names)} projects found. Project NAMES go to Drive once you confirm. Hide private/client ones first:")
-    print("  memo-bridge projects list")
-    print("  memo-bridge projects hide <name>      # never listed, never shareable")
-    print("  memo-bridge projects confirm          # publish the catalog")
-    print()
-    print(INSTRUCTIONS)
-    return 0
+def _has_config() -> bool:
+    return (config.home() / "config.json").exists()
+
+
+def cmd_setup(a) -> int:
+    from . import wizard
+    return wizard.run(a)
 
 
 def cmd_status(a) -> int:
@@ -55,6 +37,16 @@ def cmd_status(a) -> int:
     print(f"projects: {len(names)} known, shared={proj.shared_names(projects)}")
     print(f"staging pending: {len(inbox.list_staging(cfg))}")
     return 0
+
+
+def cmd_doctor(a) -> int:
+    try:
+        cfg = _cfg() if _has_config() else None
+    except SystemExit:
+        cfg = None
+    checks = doctor.run_checks(cfg)
+    print("memo-bridge doctor\n" + doctor.render(checks))
+    return 0 if all(c.ok for c in checks) else 1
 
 
 def cmd_projects(a) -> int:
@@ -74,8 +66,7 @@ def cmd_projects(a) -> int:
         print(export.run_export(cfg))
         return 0
     name = slug(a.name or "")
-    known = {m.project for m in iter_memories(cfg.vault)}
-    if name not in known:
+    if name not in {m.project for m in iter_memories(cfg.vault)}:
         print(f"unknown project: {name}", file=sys.stderr)
         return 1
     state = {"share": proj.SHARED, "unshare": proj.NOT_SHARED, "hide": proj.HIDDEN, "unhide": proj.NOT_SHARED}[a.action]
@@ -132,30 +123,26 @@ def cmd_inbox(a) -> int:
             print(f"{m.id[:8]}  {src:12} {m.title}\n          {m.body[:200]!r}")
         return 0
     ok = inbox.accept(cfg, a.id, a.project) if a.action == "accept" else inbox.reject(cfg, a.id)
-    print("ok" if ok else "failed (id not found / ambiguous / memo error)")
+    print("ok" if ok else "failed (not a memo-bridge note / id ambiguous / memo error)")
     return 0 if ok else 1
 
 
 def cmd_core(a) -> int:
+    """CORE.md selection lives in ~/.memo-bridge/core.json. The vault is never modified."""
     cfg = _cfg()
+    mems = {m.id: m for m in iter_memories(cfg.vault)}
     if a.action == "list":
-        for m in iter_memories(cfg.vault):
-            if export.CORE_TAG in m.tags:
-                print(f"{m.id[:8]}  {m.title}")
+        for i in core.load(cfg):
+            m = mems.get(i)
+            print(f"{i[:8]}  {m.title if m else '(not found)'}")
         return 0
-    hits = [m for m in iter_memories(cfg.vault) if a.id and m.id.startswith(a.id)]
+    hits = [i for i in mems if a.id and i.startswith(a.id)]
     if len(hits) != 1:
         print("id not found / ambiguous", file=sys.stderr)
         return 1
-    m = hits[0]
-    tags = [t for t in m.tags if t != export.CORE_TAG]
-    if a.action == "add":
-        tags.append(export.CORE_TAG)
-    if not memo_cli.edit_tags(cfg.memo_bin, m.id, tags):
-        print("memo edit failed", file=sys.stderr)
-        return 1
-    audit.log(cfg, "core_" + a.action, id=m.id)
-    print(f"{a.action}: {m.title}")
+    (core.add if a.action == "add" else core.remove)(cfg, hits[0])
+    audit.log(cfg, "core_" + a.action, id=hits[0])
+    print(f"{a.action}: {mems[hits[0]].title}")
     print(export.run_export(cfg))
     return 0
 
@@ -174,15 +161,68 @@ def cmd_pause(a) -> int:
 
 
 def cmd_instructions(a) -> int:
-    print(INSTRUCTIONS)
+    print(export.AGENT_INSTRUCTIONS)
+    return 0
+
+
+def _latest_tag() -> Optional[str]:
+    try:
+        out = subprocess.run(["git", "ls-remote", "--tags", "--refs", REPO_URL], capture_output=True, text=True, timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    tags = re.findall(r"refs/tags/v(\d+)\.(\d+)\.(\d+)$", out, re.M)
+    return "v%d.%d.%d" % max((tuple(map(int, t)) for t in tags)) if tags else None
+
+
+def cmd_update(a) -> int:
+    tag = a.version or _latest_tag()
+    if not tag:
+        print("no encuentro versiones publicadas", file=sys.stderr)
+        return 1
+    spec = f"git+{REPO_URL}@{tag if tag.startswith('v') else 'v' + tag}"
+    if shutil.which("uv"):
+        cmd = ["uv", "tool", "install", "--force", spec]
+    elif shutil.which("pipx"):
+        cmd = ["pipx", "install", "--force", spec]
+    else:
+        print("necesito uv o pipx para actualizar", file=sys.stderr)
+        return 1
+    print("→ " + " ".join(cmd))
+    return subprocess.run(cmd).returncode
+
+
+def cmd_uninstall(a) -> int:
+    from .prompt import Prompter
+    p = Prompter(yes=a.yes)
+    cfg = _cfg() if _has_config() else None
+    removed = launchd.uninstall()
+    p.ok("LaunchAgent " + ("desactivado" if removed else "no estaba instalado"))
+    if cfg and cfg.share_root.name == config.SHARE_DIRNAME and (cfg.share_root / "CORE.md").exists():
+        if p.confirm(f"¿Borro la carpeta compartida {cfg.share_root}? (solo la copia en Drive)", False):
+            shutil.rmtree(cfg.share_root)
+            p.ok("carpeta compartida borrada")
+    if p.confirm(f"¿Borro la configuración y el estado de memo-bridge ({config.home()})?", True):
+        shutil.rmtree(config.home(), ignore_errors=True)
+        p.ok("estado borrado")
+    p.say("Tu memo y tu vault no se tocaron. Para quitar el comando: `uv tool uninstall memo-bridge` o `pipx uninstall memo-bridge`.")
     return 0
 
 
 def main(argv: Optional[list] = None) -> int:
     p = argparse.ArgumentParser(prog="memo-bridge")
-    sub = p.add_subparsers(dest="cmd", required=True)
-    s = sub.add_parser("init"); s.add_argument("--vault"); s.add_argument("--share-root"); s.set_defaults(fn=cmd_init)
+    sub = p.add_subparsers(dest="cmd")
+    s = sub.add_parser("setup", help="asistente guiado")
+    s.add_argument("--yes", action="store_true", help="no interactivo: acepta los valores por defecto")
+    s.add_argument("--vault"); s.add_argument("--share-root")
+    s.add_argument("--hide", help="proyectos a ocultar, separados por coma")
+    s.add_argument("--confirm-catalog", action="store_true")
+    s.add_argument("--no-launchd", action="store_true"); s.add_argument("--no-smoke", action="store_true")
+    s.set_defaults(fn=cmd_setup)
+    s = sub.add_parser("init", help="atajo no interactivo de setup")
+    s.add_argument("--vault"); s.add_argument("--share-root")
+    s.set_defaults(fn=cmd_setup, yes=True, hide=None, confirm_catalog=False, no_launchd=True, no_smoke=True)
     sub.add_parser("status").set_defaults(fn=cmd_status)
+    sub.add_parser("doctor").set_defaults(fn=cmd_doctor)
     s = sub.add_parser("projects"); s.add_argument("action", choices=["list", "share", "unshare", "hide", "unhide", "confirm"])
     s.add_argument("name", nargs="?"); s.set_defaults(fn=cmd_projects)
     sub.add_parser("export").set_defaults(fn=cmd_export)
@@ -194,7 +234,13 @@ def main(argv: Optional[list] = None) -> int:
     s.add_argument("id", nargs="?"); s.set_defaults(fn=cmd_core)
     s = sub.add_parser("pause"); s.add_argument("--resume", action="store_true"); s.set_defaults(fn=cmd_pause)
     sub.add_parser("instructions").set_defaults(fn=cmd_instructions)
+    s = sub.add_parser("update"); s.add_argument("--version"); s.set_defaults(fn=cmd_update)
+    s = sub.add_parser("uninstall"); s.add_argument("--yes", action="store_true"); s.set_defaults(fn=cmd_uninstall)
     a = p.parse_args(argv)
+    if a.cmd is None:  # bare `memo-bridge`: wizard if not configured, status otherwise
+        if _has_config():
+            return cmd_status(a)
+        a = p.parse_args(["setup"])
     if a.cmd == "inbox" and a.action in ("accept", "reject") and not a.id:
         p.error("inbox accept/reject needs an id")
     return a.fn(a)

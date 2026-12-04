@@ -5,7 +5,7 @@
 <h1 align="center">memo-bridge</h1>
 <p align="center">Una sola memoria para ChatGPT, Claude y Claude Code.<br>Tu vault de <a href="https://github.com/jagoff/memo">memo</a> sigue siendo el principal; Google Drive es el buzón.</p>
 
-> **Estado:** v0.1.0, probado con tests unitarios (16) y un flujo de punta a punta contra `memo` en un directorio aislado.
+> **Estado:** v0.2.0, 28 tests unitarios y el instalador + asistente probados de punta a punta contra `memo` real en un vault aislado.
 > Falta validarlo con Google Drive for Desktop real y con los conectores de ChatGPT/Claude. Ver [Pendiente](#pendiente).
 
 ## El problema
@@ -95,7 +95,7 @@ stateDiagram-v2
 
 <p align="center"><img src="docs/img/security-layers.svg" alt="Capas de seguridad" width="100%"></p>
 
-- **Nada sale por defecto.** `CORE.md` solo contiene lo que etiquetas `share:core`. El catálogo `PROJECTS.md` no se publica hasta `projects confirm`.
+- **Nada sale por defecto.** `CORE.md` solo contiene las memorias que tú eliges (la selección se guarda en el estado del bridge, no se marca nada en tu vault). El catálogo `PROJECTS.md` no se publica hasta `projects confirm`.
 - **Nada entra sin tu revisión.** Una nota remota nunca modifica memorias existentes ni llega al main sin `accept`.
 - **Secretos.** Se redactan en ambos sentidos (tokens, claves privadas, `password=`, URLs con credenciales). Las memorias de tipo `secret` no salen nunca.
 - **Prompt injection.** El contenido de Drive se trata como dato. La cuarentena usa `_uncertain`, que memo excluye del recall automático.
@@ -103,40 +103,66 @@ stateDiagram-v2
 
 ## Instalación
 
+Un solo comando. Necesita macOS (Apple Silicon, igual que memo):
+
 ```bash
-# 1. Instala Google Drive for Desktop (aparece en ~/Library/CloudStorage/GoogleDrive-*)
-# 2. Instala el addon
-cd p-memo-addon && python3 -m pip install -e .
-
-# 3. Inicializa (detecta el vault vía `memo doctor` y la carpeta de Drive)
-memo-bridge init
-
-# 4. Decide qué nombres de proyecto pueden verse
-memo-bridge projects list
-memo-bridge projects hide <proyecto-de-cliente-o-privado>
-memo-bridge projects confirm          # publica el catálogo
-
-# 5. (opcional) elige qué va en CORE.md
-memo-bridge core add <id-de-memoria>
-
-# 6. Pega esto en las instrucciones de tu Project de ChatGPT y de Claude (con el conector de Drive)
-memo-bridge instructions
-
-# 7. (opcional) scheduler
-cp launchd/com.fran.memo-bridge.plist ~/Library/LaunchAgents/
-launchctl load ~/Library/LaunchAgents/com.fran.memo-bridge.plist
+curl -fsSL https://raw.githubusercontent.com/franscottadev/p-memo-addon/v0.2.0/install.sh | bash
 ```
 
-Sin `pip install` puedes usar `python3 -m memo_bridge.cli <comando>`.
+```mermaid
+flowchart TD
+    A([curl ... install.sh]) --> B{¿memo instalado?}
+    B -- sí --> C[Se acopla a tu memo y a tu vault<br/>no instala, no actualiza, no borra]
+    B -- no --> D[Explica qué hace el instalador de memo<br/>y pide tu OK]
+    D -- sí --> E[curl ... jagoff/memo v4.16.0 install.sh]
+    D -- no --> X([Termina: memo es requisito])
+    E --> C
+    C --> F[Instala memo-bridge aislado<br/>uv tool / pipx]
+    F --> G[Asistente: memo-bridge setup]
+    G --> H[1 Conecta con tu vault]
+    H --> I[2 Google Drive<br/>detecta o instala con brew]
+    I --> J[3 Oculta proyectos privados]
+    J --> K[4 Elige lo de CORE.md]
+    K --> L[5 Activa el LaunchAgent]
+    L --> M[6 Copia las instrucciones<br/>para ChatGPT y Claude]
+    M --> N[7 Prueba rápida]
+```
+
+El asistente te guía en cada paso; **Enter acepta lo recomendado**. Puedes repetirlo cuando quieras con `memo-bridge setup`.
+Sin terminal interactiva (o con `--yes`) usa valores seguros: no publica el catálogo ni comparte nada.
+
+### Tu vault está a salvo
+- memo-bridge **solo lee** tu vault y se acopla al `memo` que ya tienes: nunca ejecuta `init`, `migrate`, `reindex`, `restore` ni cambia su configuración.
+- Lo único que escribe en memo son las notas de cuarentena que crea él mismo (`staging` + `src:<cliente>`), y solo esas puede aceptar o borrar. Cualquier otra memoria es intocable (hay tests que lo comprueban).
+- `memo-bridge uninstall` quita el LaunchAgent y su estado; **tu memo y tu vault no se tocan**.
+
+### Variables útiles del instalador
+| Variable | Efecto |
+|---|---|
+| `MEMO_BRIDGE_YES=1` | No pregunta (usa los valores por defecto) |
+| `MEMO_BRIDGE_SKIP_WIZARD=1` | Instala pero no abre el asistente |
+| `MEMO_BRIDGE_VERSION=0.2.0` | Versión a instalar |
+| `MEMO_BRIDGE_SPEC=<ruta o git+url>` | Instala desde otra fuente (desarrollo) |
+| `MEMO_DATA_DIR=<ruta>` | Si memo falta, vault donde lo instala el instalador de memo |
+
+### Actualizar y desinstalar
+```bash
+memo-bridge update          # última versión publicada (o --version 0.2.1)
+memo-bridge doctor          # diagnóstico con el arreglo de cada problema
+memo-bridge uninstall
+```
 
 ## Comandos
 
 | Comando | Para qué |
 |---|---|
-| `init` | Crea la estructura, detecta vault y Drive, exporta lo mínimo |
+| `setup` | Asistente guiado (también se abre con `memo-bridge` a secas la primera vez) |
+| `init` | Atajo no interactivo de `setup` |
+| `doctor` | Diagnóstico de memo, vault, Drive, LaunchAgent y estado |
+| `update` / `uninstall` | Actualizar el tag / desinstalar sin tocar tu vault |
 | `status` | Estado, proyectos compartidos, notas pendientes |
 | `projects list \| share \| unshare \| hide \| unhide \| confirm` | Control por proyecto |
-| `core list \| add \| remove <id>` | Curar `CORE.md` |
+| `core list \| add \| remove <id>` | Curar `CORE.md` (se guarda en el estado del bridge) |
 | `export` / `ingest` / `run` | Pasos manuales; `run` es un tick del scheduler |
 | `inbox [list] \| accept <id> [--project P] \| reject <id>` | Revisar cuarentena |
 | `pause [--resume]` | Detener export e ingest |
@@ -146,7 +172,7 @@ Sin `pip install` puedes usar `python3 -m memo_bridge.cli <comando>`.
 
 ```
 memo-share/
-├── CORE.md                  protocolo para el agente + lo etiquetado share:core
+├── CORE.md                  protocolo para el agente + las memorias que elegiste
 ├── PROJECTS.md              catálogo (solo nombres y conteos)
 ├── out/<proyecto>.md        solo proyectos shared
 ├── inbox/                   notas nuevas de los agentes
@@ -164,6 +190,7 @@ memo-share/
 ## Pendiente
 
 - Probar con Google Drive for Desktop real y con ChatGPT y Claude reales (permiso de escritura a Drive según tu plan).
+- Probar a mano el camino "memo no instalado" del instalador (descarga ~1 GB) y la instalación del LaunchAgent real.
 - Medir latencia y calidad de búsqueda con ~20 consultas reales.
 - Redacción de secretos con patrones propios; evaluar `memo/redact.py`.
 - Fase 2, solo si Drive no alcanza: bridge MCP en vivo con OAuth y túnel.
@@ -171,7 +198,7 @@ memo-share/
 ## Desarrollo
 
 ```bash
-python3 -m unittest discover -s tests
+python3 -m unittest discover -s . -p "test_*.py" -t .
 ```
 
 Imágenes: `docs/img/*.svg` están en el repo; `docs/img/hero.png` se genera con los prompts de [`docs/higgsfield-prompts.md`](docs/higgsfield-prompts.md).

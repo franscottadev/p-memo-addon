@@ -40,6 +40,10 @@ class Config:
         return home()
 
     @property
+    def core_file(self) -> Path:
+        return home() / "core.json"
+
+    @property
     def projects_file(self) -> Path:
         return home() / "projects.json"
 
@@ -89,18 +93,21 @@ def detect_vault(memo_bin: str = "memo") -> Optional[Path]:
     return p if p.is_dir() else None
 
 
+def drive_roots() -> list:
+    """All Google Drive for Desktop 'My Drive' folders (one per signed-in account)."""
+    base = os.path.expanduser("~/Library/CloudStorage")
+    found = []
+    for acct in sorted(glob.glob(os.path.join(base, "GoogleDrive-*"))):
+        for name in ("My Drive", "Mi unidad", "Mi Unidad"):
+            if os.path.isdir(os.path.join(acct, name)):
+                found.append(Path(acct) / name)
+                break
+    return found
+
+
 def detect_drive_root() -> Optional[Path]:
-    """Google Drive for Desktop mounts under ~/Library/CloudStorage/GoogleDrive-<account>/."""
-    pats = [
-        "~/Library/CloudStorage/GoogleDrive-*/My Drive",
-        "~/Library/CloudStorage/GoogleDrive-*/Mi unidad",
-        "~/Library/CloudStorage/GoogleDrive-*/Mi Unidad",
-    ]
-    for pat in pats:
-        hits = sorted(glob.glob(os.path.expanduser(pat)))
-        if hits:
-            return Path(hits[0]) / SHARE_DIRNAME
-    return None
+    roots = drive_roots()
+    return roots[0] / SHARE_DIRNAME if roots else None
 
 
 def load() -> Config:
@@ -115,7 +122,7 @@ def load() -> Config:
     return Config(vault=vault_p, share_root=share_p, memo_bin=memo_bin)
 
 
-def save_config(vault: Optional[str], share_root: Optional[str]) -> Path:
+def save_config(vault: Optional[str], share_root: Optional[str], memo_bin: Optional[str] = None) -> Path:
     home().mkdir(parents=True, exist_ok=True)
     path = home() / "config.json"
     data = _read_json(path)
@@ -123,5 +130,7 @@ def save_config(vault: Optional[str], share_root: Optional[str]) -> Path:
         data["vault"] = str(Path(vault).expanduser())
     if share_root:
         data["share_root"] = str(Path(share_root).expanduser())
+    if memo_bin:
+        data["memo_bin"] = memo_bin
     path.write_text(json.dumps(data, indent=2), encoding="utf-8")
     return path

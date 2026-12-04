@@ -28,7 +28,9 @@ class Memory:
 
     @property
     def is_staging(self) -> bool:
-        return "staging" in self.tags
+        """A note created by memo-bridge: quarantined AND stamped with its source client.
+        Only these may ever be edited or deleted by this tool."""
+        return "staging" in self.tags and any(t.startswith("src:") for t in self.tags)
 
 
 def slug(name: str) -> str:

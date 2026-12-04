@@ -6,13 +6,19 @@ import re
 from collections import defaultdict
 from typing import Dict, List
 
-from . import audit, projects as proj
+from . import audit, core, projects as proj
 from .config import MAX_OUT_FILE_BYTES, Config
 from .redact import redact
 from .vault import UNSCOPED, Memory, iter_memories
 
-CORE_TAG = "share:core"  # opt-in: only memories the user tagged are ever put in CORE.md
 CORE_MAX_BYTES = 6_000
+
+AGENT_INSTRUCTIONS = """\
+Antes de responder cualquier cosa sobre mí, lee `memo-share/CORE.md` en Google Drive y sigue sus reglas.
+Para usar memorias de otro proyecto, mira las opciones en `memo-share/PROJECTS.md`, pregúntame cuál,
+y crea el archivo de pedido que describe CORE.md. Para recordar algo nuevo, crea UN archivo nuevo en
+`memo-share/inbox/` (nunca edites ni borres archivos existentes).
+"""
 
 PROTOCOL = """\
 # How to use this folder (for the AI assistant)
@@ -50,8 +56,9 @@ def _render_memory(m: Memory) -> str:
     return f"## {title}\n\n`id:{m.id[:8]}` · {m.type} · {m.updated[:10]}" + (f" · {tags}" if tags else "") + f"\n\n{body}\n"
 
 
-def render_core(memories: List[Memory]) -> str:
-    chosen = [m for m in memories if CORE_TAG in m.tags]
+def render_core(memories: List[Memory], core_ids=()) -> str:
+    wanted = set(core_ids)
+    chosen = [m for m in memories if m.id in wanted]
     chosen.sort(key=lambda m: m.updated, reverse=True)
     parts, size = [], 0
     for m in chosen:
@@ -111,7 +118,7 @@ def run_export(cfg: Config) -> dict:
         by_project[m.project].append(m)
 
     changed, written = 0, set()
-    changed += _write_if_changed(cfg.share_root / "CORE.md", render_core(memories))
+    changed += _write_if_changed(cfg.share_root / "CORE.md", render_core(memories, core.load(cfg)))
     if cfg.catalog_confirmed.exists():
         changed += _write_if_changed(cfg.share_root / "PROJECTS.md", render_projects(counts, projects))
     else:
