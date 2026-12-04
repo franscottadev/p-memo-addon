@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+
+# macOS / editor
+.DS_Store
+.vscode/
+.idea/
+
+# memo-bridge runtime state (normally lives in ~/.memo-bridge, outside the repo)
+.memo-bridge/
+memo-share/
+audit.log
+projects.json
+config.json
+catalog_confirmed
+paused
+last_export
+launchd.out
+launchd.err
+
+# local env / secrets
+.env
+.env.*
+*.pem
+*.key

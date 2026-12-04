@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "memo-bridge"
+version = "0.1.0"
+description = "Share memo memories with ChatGPT/Claude through a Google Drive folder (export + staged inbox)."
+requires-python = ">=3.9"
+dependencies = ["PyYAML>=6"]
+
+[project.scripts]
+memo-bridge = "memo_bridge.cli:main"
+
+[tool.setuptools]
+packages = ["memo_bridge"]
