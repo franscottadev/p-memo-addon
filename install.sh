@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # memo-bridge installer.
-#   curl -fsSL https://raw.githubusercontent.com/franscottadev/p-memo-addon/v0.2.0/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/franscottadev/p-memo-addon/v0.2.1/install.sh | bash
 #
 # What it does: (1) makes sure memo is installed (installing it with memo's own official installer,
 # only after asking), (2) installs memo-bridge in an isolated environment, (3) launches the setup wizard.
@@ -9,10 +9,11 @@ set -euo pipefail
 
 APP_NAME="memo-bridge"
 REPO_URL="https://github.com/franscottadev/p-memo-addon.git"
-DEFAULT_VERSION="0.2.0"
+DEFAULT_VERSION="0.2.1"
 MEMO_VERSION_PINNED="4.16.0"
 MEMO_INSTALL_URL="https://raw.githubusercontent.com/jagoff/memo/v${MEMO_VERSION_PINNED}/install.sh"
 
+WIZARD_DONE=0
 STEP=0
 TOTAL=4
 USE_FANCY=false
@@ -143,9 +144,12 @@ phase_wizard() {
     return 0
   fi
   if [[ -r /dev/tty ]] && { : </dev/tty; } 2>/dev/null; then
+    WIZARD_DONE=1
     memo-bridge setup </dev/tty || warn "el asistente terminó con avisos. Revisa: memo-bridge doctor"
   else
-    say "no hay terminal interactiva. Ejecuta: memo-bridge setup"
+    warn "El asistente necesita una terminal interactiva y aquí no hay una."
+    say "Esto pasa al correr el instalador desde un prompt de otra herramienta (por ejemplo Claude Code con \`!\`)."
+    say "Abre Terminal (o iTerm) y ejecuta:  ${BOLD}memo-bridge setup${RESET}"
   fi
 }
 
@@ -156,7 +160,11 @@ main() {
   phase_memo
   phase_bridge
   phase_wizard
-  printf '\n%s  Listo.%s Comandos: memo-bridge status · doctor · inbox · projects list · uninstall\n\n' "$GREEN" "$RESET"
+  if [[ "$WIZARD_DONE" == "1" ]]; then
+    printf '\n%s  Listo.%s Comandos: memo-bridge status · doctor · inbox · projects list · uninstall\n\n' "$GREEN" "$RESET"
+  else
+    printf '\n%s  memo-bridge instalado, falta configurarlo:%s abre Terminal y ejecuta  memo-bridge setup\n\n' "$YELLOW" "$RESET"
+  fi
 }
 
 main "$@"

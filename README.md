@@ -5,7 +5,7 @@
 <h1 align="center">memo-bridge</h1>
 <p align="center">Una sola memoria para ChatGPT, Claude y Claude Code.<br>Tu vault de <a href="https://github.com/jagoff/memo">memo</a> sigue siendo el principal; Google Drive es el buzón.</p>
 
-> **Estado:** v0.2.0, 28 tests unitarios y el instalador + asistente probados de punta a punta contra `memo` real en un vault aislado.
+> **Estado:** v0.2.1, 28 tests unitarios y el instalador + asistente probados de punta a punta contra `memo` real en un vault aislado.
 > Falta validarlo con Google Drive for Desktop real y con los conectores de ChatGPT/Claude. Ver [Pendiente](#pendiente).
 
 ## El problema
@@ -106,7 +106,7 @@ stateDiagram-v2
 Un solo comando. Necesita macOS (Apple Silicon, igual que memo):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/franscottadev/p-memo-addon/v0.2.0/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/franscottadev/p-memo-addon/v0.2.1/install.sh | bash
 ```
 
 ```mermaid
@@ -128,7 +128,7 @@ flowchart TD
     M --> N[7 Prueba rápida]
 ```
 
-El asistente te guía en cada paso; **Enter acepta lo recomendado**. Puedes repetirlo cuando quieras con `memo-bridge setup`.
+El asistente te guía en cada paso; **Enter acepta lo recomendado**. Córrelo en una terminal normal (Terminal/iTerm): necesita interacción y no funciona desde el `!` de Claude Code. Puedes repetirlo cuando quieras con `memo-bridge setup`.
 Sin terminal interactiva (o con `--yes`) usa valores seguros: no publica el catálogo ni comparte nada.
 
 ### Tu vault está a salvo
@@ -141,13 +141,13 @@ Sin terminal interactiva (o con `--yes`) usa valores seguros: no publica el cat�
 |---|---|
 | `MEMO_BRIDGE_YES=1` | No pregunta (usa los valores por defecto) |
 | `MEMO_BRIDGE_SKIP_WIZARD=1` | Instala pero no abre el asistente |
-| `MEMO_BRIDGE_VERSION=0.2.0` | Versión a instalar |
+| `MEMO_BRIDGE_VERSION=0.2.1` | Versión a instalar |
 | `MEMO_BRIDGE_SPEC=<ruta o git+url>` | Instala desde otra fuente (desarrollo) |
 | `MEMO_DATA_DIR=<ruta>` | Si memo falta, vault donde lo instala el instalador de memo |
 
 ### Actualizar y desinstalar
 ```bash
-memo-bridge update          # última versión publicada (o --version 0.2.1)
+memo-bridge update          # última versión publicada (o --version 0.2.2)
 memo-bridge doctor          # diagnóstico con el arreglo de cada problema
 memo-bridge uninstall
 ```
@@ -202,4 +202,3 @@ python3 -m unittest discover -s . -p "test_*.py" -t .
 ```
 
 Imágenes: `docs/img/*.svg` están en el repo; `docs/img/hero.png` se genera con los prompts de [`docs/higgsfield-prompts.md`](docs/higgsfield-prompts.md).
-# p-memo-addon
