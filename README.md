@@ -88,7 +88,7 @@ stateDiagram-v2
     not_shared --> hidden: `projects hide`
     shared --> hidden: `projects hide`
     hidden --> not_shared: `projects unhide`
-    note right of hidden: invisible en PROJECTS.md\ny no se puede pedir
+    note right of hidden: invisible en PROJECTS.md y no se puede pedir
 ```
 
 ## Seguridad

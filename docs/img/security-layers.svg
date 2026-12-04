@@ -1,20 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 330" font-family="-apple-system,Helvetica,Arial,sans-serif">
-  <defs><style>.t{font-size:14px;fill:#0f172a}.s{font-size:12px;fill:#475569}.h{font-size:13px;font-weight:700;fill:#fff}</style></defs>
-  <rect width="960" height="330" fill="#f8fafc"/>
-  <g>
-    <rect x="20" y="30" width="215" height="270" rx="14" fill="#fff" stroke="#e2e8f0"/><rect x="20" y="30" width="215" height="34" rx="14" fill="#0ea5e9"/><text x="127" y="52" text-anchor="middle" class="h">1 · Qué sale</text>
-    <text x="34" y="92" class="t">Nada por defecto</text><text x="34" y="116" class="s">proyectos = not-shared</text><text x="34" y="138" class="s">CORE solo con tag share:core</text><text x="34" y="160" class="s">catálogo tras `confirm`</text><text x="34" y="182" class="s">hidden: invisible y no pedible</text><text x="34" y="204" class="s">tipo secret: jamás</text><text x="34" y="226" class="s">redacción de tokens/claves</text><text x="34" y="248" class="s">TTL 7 días</text>
-  </g>
-  <g>
-    <rect x="252" y="30" width="215" height="270" rx="14" fill="#fff" stroke="#e2e8f0"/><rect x="252" y="30" width="215" height="34" rx="14" fill="#16a34a"/><text x="359" y="52" text-anchor="middle" class="h">2 · Qué entra</text>
-    <text x="266" y="92" class="t">Solo archivos nuevos</text><text x="266" y="116" class="s">máx 20 KB, texto, sin binarios</text><text x="266" y="138" class="s">redacción antes de guardar</text><text x="266" y="160" class="s">cuarentena staging+_uncertain</text><text x="266" y="182" class="s">fuera del recall automático</text><text x="266" y="204" class="s">nunca edita memorias existentes</text><text x="266" y="226" class="s">tú: inbox accept / reject</text>
-  </g>
-  <g>
-    <rect x="484" y="30" width="215" height="270" rx="14" fill="#fff" stroke="#e2e8f0"/><rect x="484" y="30" width="215" height="34" rx="14" fill="#7c3aed"/><text x="591" y="52" text-anchor="middle" class="h">3 · Superficie</text>
-    <text x="498" y="92" class="t">Sin endpoints propios</text><text x="498" y="116" class="s">sin túnel, sin OAuth, sin tokens</text><text x="498" y="138" class="s">confianza = tu cuenta Google</text><text x="498" y="160" class="s">memo nunca se expone</text><text x="498" y="182" class="s">Claude Code sigue por stdio</text>
-  </g>
-  <g>
-    <rect x="716" y="30" width="225" height="270" rx="14" fill="#fff" stroke="#e2e8f0"/><rect x="716" y="30" width="225" height="34" rx="14" fill="#ea580c"/><text x="828" y="52" text-anchor="middle" class="h">4 · Control y corte</text>
-    <text x="730" y="92" class="t">Auditoría local</text><text x="730" y="116" class="s">log jsonl sin cuerpos</text><text x="730" y="138" class="s">`pause` detiene todo</text><text x="730" y="160" class="s">`unshare` / TTL borran out/</text><text x="730" y="182" class="s">quitar permiso al conector</text><text x="730" y="214" class="t">Riesgo residual</text><text x="730" y="238" class="s">lo compartido lo ve Google,</text><text x="730" y="258" class="s">OpenAI y Anthropic</text>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 400" font-family="-apple-system,Helvetica,Arial,sans-serif">
+<defs><style>.t{font-size:16px;font-weight:600;fill:#0f172a}.s{font-size:14px;fill:#475569}.h{font-size:15px;font-weight:700;fill:#fff}</style></defs>
+<rect width="1100" height="400" rx="14" fill="#f8fafc"/>
+<rect x="20" y="24" width="250" height="352" rx="14" fill="#fff" stroke="#e2e8f0"/>
+<rect x="20" y="24" width="250" height="38" rx="14" fill="#0ea5e9"/>
+<text x="145" y="48" text-anchor="middle" class="h">1 · Qué sale</text>
+<text x="36" y="94" class="t">Nada por defecto</text>
+<text x="36" y="124" class="s">proyectos: not-shared</text>
+<text x="36" y="152" class="s">CORE: solo tag share:core</text>
+<text x="36" y="180" class="s">catálogo tras `confirm`</text>
+<text x="36" y="208" class="s">hidden: invisible y no pedible</text>
+<text x="36" y="236" class="s">tipo secret: jamás</text>
+<text x="36" y="264" class="s">tokens y claves redactados</text>
+<text x="36" y="292" class="s">TTL de 7 días</text>
+<rect x="286" y="24" width="250" height="352" rx="14" fill="#fff" stroke="#e2e8f0"/>
+<rect x="286" y="24" width="250" height="38" rx="14" fill="#16a34a"/>
+<text x="411" y="48" text-anchor="middle" class="h">2 · Qué entra</text>
+<text x="302" y="94" class="t">Solo archivos nuevos</text>
+<text x="302" y="124" class="s">máx 20 KB, texto, sin binarios</text>
+<text x="302" y="152" class="s">redacción antes de guardar</text>
+<text x="302" y="180" class="s">cuarentena staging+_uncertain</text>
+<text x="302" y="208" class="s">fuera del recall automático</text>
+<text x="302" y="236" class="s">no edita memorias existentes</text>
+<text x="302" y="264" class="s">tú: inbox accept / reject</text>
+<rect x="552" y="24" width="250" height="352" rx="14" fill="#fff" stroke="#e2e8f0"/>
+<rect x="552" y="24" width="250" height="38" rx="14" fill="#7c3aed"/>
+<text x="677" y="48" text-anchor="middle" class="h">3 · Superficie</text>
+<text x="568" y="94" class="t">Sin endpoints propios</text>
+<text x="568" y="124" class="s">sin túnel, sin OAuth, sin tokens</text>
+<text x="568" y="152" class="s">confianza = tu cuenta Google</text>
+<text x="568" y="180" class="s">memo nunca se expone</text>
+<text x="568" y="208" class="s">Claude Code sigue por stdio</text>
+<rect x="818" y="24" width="250" height="352" rx="14" fill="#fff" stroke="#e2e8f0"/>
+<rect x="818" y="24" width="250" height="38" rx="14" fill="#ea580c"/>
+<text x="943" y="48" text-anchor="middle" class="h">4 · Control y corte</text>
+<text x="834" y="94" class="t">Auditoría local</text>
+<text x="834" y="124" class="s">log jsonl sin cuerpos</text>
+<text x="834" y="152" class="s">`pause` detiene todo</text>
+<text x="834" y="180" class="s">`unshare` y TTL borran out/</text>
+<text x="834" y="208" class="s">quitar permiso al conector</text>
+<text x="834" y="248" class="t">Riesgo residual</text>
+<text x="834" y="278" class="s">lo compartido lo ven Google,</text>
+<text x="834" y="306" class="s">OpenAI y Anthropic</text>
 </svg>
