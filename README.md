@@ -5,8 +5,82 @@
 <h1 align="center">memo-bridge</h1>
 <p align="center">Una sola memoria para ChatGPT, Claude y Claude Code.<br>Tu vault de <a href="https://github.com/jagoff/memo">memo</a> sigue siendo el principal; Google Drive es el buzón.</p>
 
-> **Estado:** v0.2.2, 35 tests unitarios y el instalador + asistente probados de punta a punta contra `memo` real en un vault aislado.
+> **Estado:** v0.2.3, 37 tests unitarios y el instalador + asistente probados de punta a punta contra `memo` real en un vault aislado.
 > Falta validarlo con Google Drive for Desktop real y con los conectores de ChatGPT/Claude. Ver [Pendiente](#pendiente).
+
+## Instalación
+
+Un solo comando. Necesita macOS (Apple Silicon, igual que memo):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/franscottadev/p-memo-addon/v0.2.3/install.sh | bash
+```
+
+Ábrelo en **Terminal** (o iTerm), no en la entrada de otra herramienta: el asistente necesita una terminal interactiva.
+
+**Se instala como un comando global**, igual que `memo`: queda en `~/.local/bin/memo-bridge` y lo ejecutas desde cualquier carpeta de tu terminal, sin activar nada ni estar dentro del repo. Corre en su propio entorno aislado (`uv tool` o `pipx`), así que no ensucia el Python del sistema ni tu entorno de memo.
+
+```bash
+memo-bridge            # asistente si falta configurar, estado si ya está listo
+memo-bridge --version
+```
+
+Si el comando no se encuentra, abre una terminal nueva o agrega `~/.local/bin` a tu `PATH`.
+
+```mermaid
+flowchart TD
+    A([curl ... install.sh]) --> B{¿memo instalado?}
+    B -- sí --> C[Se acopla a tu memo y a tu vault<br/>no instala, no actualiza, no borra]
+    B -- no --> D[Explica qué hace el instalador de memo<br/>y pide tu OK]
+    D -- sí --> E[curl ... jagoff/memo v4.16.0 install.sh]
+    D -- no --> X([Termina: memo es requisito])
+    E --> C
+    C --> F[Instala memo-bridge aislado<br/>uv tool / pipx]
+    F --> G[Asistente: memo-bridge setup]
+    G --> H[1 Conecta con tu vault]
+    H --> I[2 Google Drive<br/>detecta o instala con brew]
+    I --> J[3 Oculta proyectos privados]
+    J --> K[4 Elige lo de CORE.md]
+    K --> L[5 Activa el LaunchAgent]
+    L --> M[6 Copia las instrucciones<br/>para ChatGPT y Claude]
+    M --> N[7 Prueba rápida]
+```
+
+El asistente te guía en cada paso; **Enter acepta lo recomendado**. Córrelo en una terminal normal (Terminal/iTerm): necesita interacción y no funciona desde el `!` de Claude Code. Puedes repetirlo cuando quieras con `memo-bridge setup`.
+Sin terminal interactiva (o con `--yes`) usa valores seguros: no publica el catálogo ni comparte nada.
+
+### Qué necesitas (planes y conectores)
+
+| Cliente | ¿Funciona? |
+|---|---|
+| **Claude Code** (en tu Mac) | Sí, sin Drive: usa memo directo. |
+| **ChatGPT** | **No con el plan Free**: el conector de Google Drive no está disponible en ese plan. Necesitas un plan de pago que lo incluya. |
+| **Claude** (web/app) | Necesita el conector de Google Drive activo; revisa que tu plan lo incluya. |
+
+- Sin conector de Drive, ChatGPT o Claude no pueden leer `memo-share/`. El texto de `memo-bridge instructions` hace que el chat avise que falta el conector y siga sin inventar tus memorias.
+- Los conectores de Drive suelen ser de lectura y búsqueda. Si el tuyo no puede crear archivos, la lectura funciona pero el buzón de notas y pedidos desde el chat no (ver [Pendiente](#pendiente)).
+- El conector lo activas tú, una vez, en los ajustes de cada app; el chat no puede crearlo solo.
+
+### Tu vault está a salvo
+- memo-bridge **solo lee** tu vault y se acopla al `memo` que ya tienes: nunca ejecuta `init`, `migrate`, `reindex`, `restore` ni cambia su configuración.
+- Lo único que escribe en memo son las notas de cuarentena que crea él mismo (`staging` + `src:<cliente>`), y solo esas puede aceptar o borrar. Cualquier otra memoria es intocable (hay tests que lo comprueban).
+- `memo-bridge uninstall` lo quita todo en un paso (LaunchAgent, hook, estado y el propio comando); **tu memo y tu vault no se tocan**.
+
+### Variables útiles del instalador
+| Variable | Efecto |
+|---|---|
+| `MEMO_BRIDGE_YES=1` | No pregunta (usa los valores por defecto) |
+| `MEMO_BRIDGE_SKIP_WIZARD=1` | Instala pero no abre el asistente |
+| `MEMO_BRIDGE_VERSION=0.2.3` | Versión a instalar |
+| `MEMO_BRIDGE_SPEC=<ruta o git+url>` | Instala desde otra fuente (desarrollo) |
+| `MEMO_DATA_DIR=<ruta>` | Si memo falta, vault donde lo instala el instalador de memo |
+
+### Actualizar y desinstalar
+```bash
+memo-bridge update          # última versión publicada (o --version 0.2.4)
+memo-bridge doctor          # diagnóstico con el arreglo de cada problema
+memo-bridge uninstall
+```
 
 ## El problema
 
@@ -97,10 +171,10 @@ La Mac no sondea todo el tiempo. Revisa la carpeta de Drive (pedidos y notas nue
 
 ```mermaid
 flowchart LR
-    A[Inicias sesión en la Mac] --> S((memo-bridge run))
+    A[Inicias sesión en la Mac] --> S((memo-bridge sync))
     B[09:00 y 18:00<br/>LaunchAgent] --> S
     C[Abres una sesión de Claude Code<br/>hook SessionStart, máx. 1 vez cada 3 h] --> S
-    D[memo-bridge run<br/>a mano] --> S
+    D[memo-bridge sync<br/>a mano] --> S
     S --> E[aplica pedidos share/unshare]
     S --> F[mete notas nuevas a cuarentena]
     S --> G[actualiza lo compartido en Drive]
@@ -121,57 +195,6 @@ flowchart LR
 - **Prompt injection.** El contenido de Drive se trata como dato. La cuarentena usa `_uncertain`, que memo excluye del recall automático.
 - **Riesgo que se acepta:** lo que compartes lo ve Google y lo leen OpenAI/Anthropic. La aprobación de pedidos es automática salvo `hidden`; marca como `hidden` todo lo de clientes o privado.
 
-## Instalación
-
-Un solo comando. Necesita macOS (Apple Silicon, igual que memo):
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/franscottadev/p-memo-addon/v0.2.2/install.sh | bash
-```
-
-```mermaid
-flowchart TD
-    A([curl ... install.sh]) --> B{¿memo instalado?}
-    B -- sí --> C[Se acopla a tu memo y a tu vault<br/>no instala, no actualiza, no borra]
-    B -- no --> D[Explica qué hace el instalador de memo<br/>y pide tu OK]
-    D -- sí --> E[curl ... jagoff/memo v4.16.0 install.sh]
-    D -- no --> X([Termina: memo es requisito])
-    E --> C
-    C --> F[Instala memo-bridge aislado<br/>uv tool / pipx]
-    F --> G[Asistente: memo-bridge setup]
-    G --> H[1 Conecta con tu vault]
-    H --> I[2 Google Drive<br/>detecta o instala con brew]
-    I --> J[3 Oculta proyectos privados]
-    J --> K[4 Elige lo de CORE.md]
-    K --> L[5 Activa el LaunchAgent]
-    L --> M[6 Copia las instrucciones<br/>para ChatGPT y Claude]
-    M --> N[7 Prueba rápida]
-```
-
-El asistente te guía en cada paso; **Enter acepta lo recomendado**. Córrelo en una terminal normal (Terminal/iTerm): necesita interacción y no funciona desde el `!` de Claude Code. Puedes repetirlo cuando quieras con `memo-bridge setup`.
-Sin terminal interactiva (o con `--yes`) usa valores seguros: no publica el catálogo ni comparte nada.
-
-### Tu vault está a salvo
-- memo-bridge **solo lee** tu vault y se acopla al `memo` que ya tienes: nunca ejecuta `init`, `migrate`, `reindex`, `restore` ni cambia su configuración.
-- Lo único que escribe en memo son las notas de cuarentena que crea él mismo (`staging` + `src:<cliente>`), y solo esas puede aceptar o borrar. Cualquier otra memoria es intocable (hay tests que lo comprueban).
-- `memo-bridge uninstall` lo quita todo en un paso (LaunchAgent, hook, estado y el propio comando); **tu memo y tu vault no se tocan**.
-
-### Variables útiles del instalador
-| Variable | Efecto |
-|---|---|
-| `MEMO_BRIDGE_YES=1` | No pregunta (usa los valores por defecto) |
-| `MEMO_BRIDGE_SKIP_WIZARD=1` | Instala pero no abre el asistente |
-| `MEMO_BRIDGE_VERSION=0.2.2` | Versión a instalar |
-| `MEMO_BRIDGE_SPEC=<ruta o git+url>` | Instala desde otra fuente (desarrollo) |
-| `MEMO_DATA_DIR=<ruta>` | Si memo falta, vault donde lo instala el instalador de memo |
-
-### Actualizar y desinstalar
-```bash
-memo-bridge update          # última versión publicada (o --version 0.2.3)
-memo-bridge doctor          # diagnóstico con el arreglo de cada problema
-memo-bridge uninstall
-```
-
 ## Comandos
 
 | Comando | Para qué |
@@ -183,7 +206,9 @@ memo-bridge uninstall
 | `status` | Estado, proyectos compartidos, notas pendientes |
 | `projects list \| share \| unshare \| hide \| unhide \| confirm` | Control por proyecto |
 | `core list \| add \| remove <id>` | Curar `CORE.md` (se guarda en el estado del bridge) |
-| `export` / `ingest` / `run` | Pasos manuales; `run` es una pasada completa de sincronización |
+| `sync` (alias `run`) | Sincroniza ahora: publica a Drive y recoge pedidos y notas |
+| `export` / `ingest` | Pasos sueltos: solo publicar / solo recoger |
+| `--help` | Lista de comandos; también `memo-bridge <comando> --help` |
 | `tick [--background] [--max-age MIN]` | Disparador silencioso: sincroniza solo si pasó el tiempo mínimo (lo usa el hook) |
 | `hooks install \| uninstall \| status` | Hook SessionStart de Claude Code |
 | `inbox [list] \| accept <id> [--project P] \| reject <id>` | Revisar cuarentena |
@@ -206,12 +231,12 @@ memo-share/
 
 - **Mac:** el export es incremental por hash y el ingest es liviano; no toca el recall de memo.
 - **Clientes:** cada lectura es una llamada al conector de Drive. No está medido; mi estimación es +1 a 4 s por consulta.
-- **Primer pedido de un proyecto:** espera a la próxima sincronización de la Mac (ver [Cuándo sincroniza](#cuándo-sincroniza)); puede tardar horas. Para acelerarlo, abre Claude Code o ejecuta `memo-bridge run`.
+- **Primer pedido de un proyecto:** espera a la próxima sincronización de la Mac (ver [Cuándo sincroniza](#cuándo-sincroniza)); puede tardar horas. Para acelerarlo, abre Claude Code o ejecuta `memo-bridge sync`.
 - Con la Mac apagada, **la lectura de lo ya compartido sigue funcionando**; las notas nuevas esperan.
 
 ## Pendiente
 
-- Probar con Google Drive for Desktop real y con ChatGPT y Claude reales (permiso de escritura a Drive según tu plan).
+- Probar con Google Drive for Desktop real y con ChatGPT y Claude reales (permiso de escritura a Drive según tu plan; ChatGPT Free no tiene el conector de Drive).
 - Probar a mano el camino "memo no instalado" del instalador (descarga ~1 GB) y la instalación del LaunchAgent real.
 - Medir latencia y calidad de búsqueda con ~20 consultas reales.
 - Redacción de secretos con patrones propios; evaluar `memo/redact.py`.

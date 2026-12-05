@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # memo-bridge installer.
-#   curl -fsSL https://raw.githubusercontent.com/franscottadev/p-memo-addon/v0.2.2/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/franscottadev/p-memo-addon/v0.2.3/install.sh | bash
 #
 # What it does: (1) makes sure memo is installed (installing it with memo's own official installer,
 # only after asking), (2) installs memo-bridge in an isolated environment, (3) launches the setup wizard.
@@ -9,7 +9,7 @@ set -euo pipefail
 
 APP_NAME="memo-bridge"
 REPO_URL="https://github.com/franscottadev/p-memo-addon.git"
-DEFAULT_VERSION="0.2.2"
+DEFAULT_VERSION="0.2.3"
 MEMO_VERSION_PINNED="4.16.0"
 MEMO_INSTALL_URL="https://raw.githubusercontent.com/jagoff/memo/v${MEMO_VERSION_PINNED}/install.sh"
 

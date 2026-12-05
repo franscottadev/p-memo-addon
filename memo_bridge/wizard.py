@@ -158,7 +158,7 @@ def step_launchd(p: Prompter, cfg: config.Config, memo_bin: str, a) -> None:
         return
     times = " y ".join(f"{h:02d}:{m:02d}" for h, m in launchd.DAILY_TIMES)
     p.say("Un LaunchAgent es una tarea de macOS que corre sola, sin abrir ninguna app. Esto es lo que hará:")
-    p.say(f"  • cuándo: al iniciar sesión y a las {times} (si la Mac dormía, al despertar).")
+    p.say(f"  • cuándo: al iniciar sesión en tu Mac (al encenderla o entrar a tu usuario) y a las {times}; si estaba dormida, al despertar.")
     p.say("  • qué hace: 1) publica en Drive tus proyectos compartidos (CORE.md, PROJECTS.md, out/).")
     p.say("              2) recoge lo que ChatGPT/Claude dejaron en inbox/ y lo guarda en cuarentena")
     p.say("                 (etiquetas staging + _uncertain), nunca directo a tus memorias.")
@@ -189,6 +189,8 @@ def step_launchd(p: Prompter, cfg: config.Config, memo_bin: str, a) -> None:
 def step_connect(p: Prompter) -> None:
     p.step(6, TOTAL, "Conectar ChatGPT y Claude")
     text = export.AGENT_INSTRUCTIONS
+    p.say("El chat no puede conectarse a Drive por sí solo: el conector lo activas tú, una vez, en cada app")
+    p.say("(en ChatGPT y Claude, desde los ajustes o conectores de la web; el celular usa lo que activaste ahí).")
     p.say("En un Project de ChatGPT y en uno de Claude: activa el conector de Google Drive y pega esto en las instrucciones:")
     print()
     for line in text.strip().splitlines():

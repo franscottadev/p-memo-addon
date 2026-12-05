@@ -228,3 +228,24 @@ class UninstallSafety(unittest.TestCase):
             other = Path(d) / "b" / ".memo-bridge"
             other.mkdir(parents=True)
             self.assertTrue(cli._safe_to_delete(other, vault))
+
+
+class HelpTests(unittest.TestCase):
+    def test_every_command_described_and_sync_alias(self):
+        import io, contextlib
+        from memo_bridge import cli
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), self.assertRaises(SystemExit) as r:
+            cli.main(["--help"])
+        self.assertEqual(r.exception.code, 0)
+        out = buf.getvalue()
+        for cmd in ("setup", "status", "doctor", "sync", "run", "projects", "inbox", "core", "pause",
+                    "instructions", "export", "ingest", "hooks", "tick", "update", "uninstall"):
+            self.assertIn(cmd, out)
+        parser_help = [l for l in out.splitlines() if l.strip().startswith(("sync ", "inbox "))]
+        self.assertTrue(all(len(l.split()) > 2 for l in parser_help))
+
+    def test_agent_text_mentions_sync(self):
+        from memo_bridge import export
+        self.assertIn("memo-bridge sync", export.AGENT_INSTRUCTIONS)
+        self.assertIn("memo-bridge sync", export.PROTOCOL)

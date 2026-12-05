@@ -295,38 +295,62 @@ def cmd_uninstall(a) -> int:
 
 
 def main(argv: Optional[list] = None) -> int:
-    p = argparse.ArgumentParser(prog="memo-bridge")
-    sub = p.add_subparsers(dest="cmd")
-    s = sub.add_parser("setup", help="asistente guiado")
+    p = argparse.ArgumentParser(
+        prog="memo-bridge",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="Comparte tus memorias de memo con ChatGPT y Claude a través de Google Drive.\n"
+                    "Tu vault no se modifica: memo-bridge solo lo lee.",
+        epilog="uso diario:\n"
+               "  memo-bridge              asistente la primera vez, estado después\n"
+               "  memo-bridge sync         sincroniza ahora (publica y recoge)\n"
+               "  memo-bridge inbox        notas nuevas que esperan tu aprobación\n"
+               "  memo-bridge projects list   qué proyectos se comparten\n\n"
+               "más ayuda de un comando:  memo-bridge <comando> --help",
+    )
+    p.add_argument("--version", "-V", action="version", version=f"memo-bridge {__version__}")
+    sub = p.add_subparsers(dest="cmd", title="comandos", metavar="<comando>")
+
+    def add(name, help_text, **kw):
+        return sub.add_parser(name, help=help_text, description=help_text, **kw)
+
+    s = add("setup", "asistente guiado de configuración (repetible)")
     s.add_argument("--yes", action="store_true", help="no interactivo: acepta los valores por defecto")
     s.add_argument("--vault"); s.add_argument("--share-root")
     s.add_argument("--hide", help="proyectos a ocultar, separados por coma")
     s.add_argument("--confirm-catalog", action="store_true")
     s.add_argument("--no-launchd", action="store_true"); s.add_argument("--no-smoke", action="store_true")
     s.set_defaults(fn=cmd_setup)
-    s = sub.add_parser("init", help="atajo no interactivo de setup")
+    s = add("init", "atajo no interactivo de setup")
     s.add_argument("--vault"); s.add_argument("--share-root")
     s.set_defaults(fn=cmd_setup, yes=True, hide=None, confirm_catalog=False, no_launchd=True, no_smoke=True)
-    sub.add_parser("status").set_defaults(fn=cmd_status)
-    sub.add_parser("doctor").set_defaults(fn=cmd_doctor)
-    s = sub.add_parser("projects"); s.add_argument("action", choices=["list", "share", "unshare", "hide", "unhide", "confirm"])
-    s.add_argument("name", nargs="?"); s.set_defaults(fn=cmd_projects)
-    sub.add_parser("export").set_defaults(fn=cmd_export)
-    sub.add_parser("ingest").set_defaults(fn=cmd_ingest)
-    sub.add_parser("run").set_defaults(fn=cmd_run)
-    s = sub.add_parser("tick", help="disparador silencioso para inicios de sesión")
+    add("status", "resumen: carpeta, proyectos, notas pendientes").set_defaults(fn=cmd_status)
+    add("doctor", "diagnostica la instalación y dice cómo arreglar cada problema").set_defaults(fn=cmd_doctor)
+    s = add("sync", "sincroniza ahora: publica a Drive y recoge pedidos y notas nuevas")
+    s.set_defaults(fn=cmd_run)
+    s = add("run", "igual que sync (nombre usado por el LaunchAgent)"); s.set_defaults(fn=cmd_run)
+    s = add("projects", "qué proyectos se comparten: list, share, unshare, hide, unhide, confirm")
+    s.add_argument("action", choices=["list", "share", "unshare", "hide", "unhide", "confirm"])
+    s.add_argument("name", nargs="?", help="nombre del proyecto"); s.set_defaults(fn=cmd_projects)
+    s = add("inbox", "notas de ChatGPT/Claude en cuarentena: list, accept <id>, reject <id>")
+    s.add_argument("action", nargs="?", default="list", choices=["list", "accept", "reject"])
+    s.add_argument("id", nargs="?"); s.add_argument("--project", help="proyecto destino al aceptar"); s.set_defaults(fn=cmd_inbox)
+    s = add("core", "memorias que se publican siempre en CORE.md: list, add <id>, remove <id>")
+    s.add_argument("action", choices=["list", "add", "remove"])
+    s.add_argument("id", nargs="?"); s.set_defaults(fn=cmd_core)
+    s = add("pause", "pausa la sincronización automática (--resume para retomarla)")
+    s.add_argument("--resume", action="store_true"); s.set_defaults(fn=cmd_pause)
+    add("instructions", "texto para pegar en el Project de ChatGPT o Claude").set_defaults(fn=cmd_instructions)
+    add("export", "solo publica a Drive (sin recoger notas)").set_defaults(fn=cmd_export)
+    add("ingest", "solo recoge pedidos y notas de Drive (sin publicar)").set_defaults(fn=cmd_ingest)
+    s = add("hooks", "hook de Claude Code que sincroniza al abrir sesión: install, uninstall, status")
+    s.add_argument("action", choices=["install", "uninstall", "status"]); s.set_defaults(fn=cmd_hooks)
+    s = add("tick", "disparador silencioso para inicios de sesión (lo usa el hook)")
     s.add_argument("--max-age", type=int, default=180, help="minutos mínimos desde la última pasada (def. 180)")
     s.add_argument("--background", action="store_true"); s.set_defaults(fn=cmd_tick)
-    s = sub.add_parser("hooks", help="hook SessionStart de Claude Code")
-    s.add_argument("action", choices=["install", "uninstall", "status"]); s.set_defaults(fn=cmd_hooks)
-    s = sub.add_parser("inbox"); s.add_argument("action", nargs="?", default="list", choices=["list", "accept", "reject"])
-    s.add_argument("id", nargs="?"); s.add_argument("--project"); s.set_defaults(fn=cmd_inbox)
-    s = sub.add_parser("core"); s.add_argument("action", choices=["list", "add", "remove"])
-    s.add_argument("id", nargs="?"); s.set_defaults(fn=cmd_core)
-    s = sub.add_parser("pause"); s.add_argument("--resume", action="store_true"); s.set_defaults(fn=cmd_pause)
-    sub.add_parser("instructions").set_defaults(fn=cmd_instructions)
-    s = sub.add_parser("update"); s.add_argument("--version"); s.set_defaults(fn=cmd_update)
-    s = sub.add_parser("uninstall"); s.add_argument("--yes", action="store_true"); s.set_defaults(fn=cmd_uninstall)
+    s = add("update", "actualiza memo-bridge a la última versión publicada")
+    s.add_argument("--version", help="versión concreta, p. ej. 0.2.3"); s.set_defaults(fn=cmd_update)
+    s = add("uninstall", "lo quita todo (agente, hook, estado, comando); tu vault no se toca")
+    s.add_argument("--yes", action="store_true"); s.set_defaults(fn=cmd_uninstall)
     a = p.parse_args(argv)
     if a.cmd is None:  # bare `memo-bridge`: wizard if not configured, status otherwise
         if _has_config():
