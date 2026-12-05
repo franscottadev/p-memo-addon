@@ -9,7 +9,7 @@ import sys
 import time
 from typing import Optional
 
-from . import __version__, audit, config, core, doctor, export, ingest, inbox, launchd, projects as proj
+from . import __version__, audit, claude_hook, config, core, doctor, export, ingest, inbox, launchd, projects as proj
 from .vault import UNSCOPED, iter_memories, slug
 
 REPO_URL = "https://github.com/franscottadev/p-memo-addon.git"
@@ -90,10 +90,21 @@ def cmd_ingest(a) -> int:
 
 
 def cmd_run(a) -> int:
-    """One scheduler tick (launchd): ingest, expire TTL, export when needed."""
+    """One sync pass: ingest, expire TTL, export when needed. Never runs twice at once."""
+    import fcntl
     cfg = _cfg()
     if cfg.paused_flag.exists():
         return 0
+    cfg.state_dir.mkdir(parents=True, exist_ok=True)
+    with open(cfg.state_dir / "run.lock", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return 0  # another pass is already running
+        return _run_locked(cfg)
+
+
+def _run_locked(cfg) -> int:
     ingest.ensure_dirs(cfg)
     reqs = ingest.process_requests(cfg)
     notes = ingest.process_notes(cfg)
@@ -110,6 +121,44 @@ def cmd_run(a) -> int:
     if notes["saved"]:
         print(f"{len(notes['saved'])} new note(s) in staging: run `memo-bridge inbox`")
     return 0
+
+
+def cmd_tick(a) -> int:
+    """Cheap, silent trigger for session starts: runs a sync pass only if the last one is old enough."""
+    if not _has_config():
+        return 0
+    cfg = _cfg()
+    if cfg.paused_flag.exists():
+        return 0
+    stamp = cfg.state_dir / "last_tick"
+    try:
+        age = time.time() - float(stamp.read_text())
+    except (OSError, ValueError):
+        age = float("inf")
+    if age < a.max_age * 60:
+        return 0
+    cfg.state_dir.mkdir(parents=True, exist_ok=True)
+    stamp.write_text(str(time.time()))
+    if a.background:
+        subprocess.Popen([sys.executable, "-m", "memo_bridge.cli", "run"], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+        return 0
+    return cmd_run(a)
+
+
+def cmd_hooks(a) -> int:
+    fn = {"install": claude_hook.install, "uninstall": claude_hook.uninstall, "status": claude_hook.status}[a.action]
+    res = fn()
+    msg = {
+        "installed": "hook de Claude Code instalado (SessionStart → memo-bridge tick)",
+        "already": "ya estaba instalado",
+        "removed": "hook de Claude Code quitado",
+        "absent": "no hay hook de memo-bridge",
+        "no-claude-code": "no encuentro ~/.claude/settings.json (¿Claude Code instalado?)",
+        "unreadable": "no pude leer ~/.claude/settings.json: no lo toqué",
+    }.get(res, res)
+    print(msg)
+    return 0 if res not in ("unreadable",) else 1
 
 
 def cmd_inbox(a) -> int:
@@ -197,6 +246,8 @@ def cmd_uninstall(a) -> int:
     cfg = _cfg() if _has_config() else None
     removed = launchd.uninstall()
     p.ok("LaunchAgent " + ("desactivado" if removed else "no estaba instalado"))
+    if claude_hook.uninstall() == "removed":
+        p.ok("hook de Claude Code quitado")
     if cfg and cfg.share_root.name == config.SHARE_DIRNAME and (cfg.share_root / "CORE.md").exists():
         if p.confirm(f"¿Borro la carpeta compartida {cfg.share_root}? (solo la copia en Drive)", False):
             shutil.rmtree(cfg.share_root)
@@ -228,6 +279,11 @@ def main(argv: Optional[list] = None) -> int:
     sub.add_parser("export").set_defaults(fn=cmd_export)
     sub.add_parser("ingest").set_defaults(fn=cmd_ingest)
     sub.add_parser("run").set_defaults(fn=cmd_run)
+    s = sub.add_parser("tick", help="disparador silencioso para inicios de sesión")
+    s.add_argument("--max-age", type=int, default=180, help="minutos mínimos desde la última pasada (def. 180)")
+    s.add_argument("--background", action="store_true"); s.set_defaults(fn=cmd_tick)
+    s = sub.add_parser("hooks", help="hook SessionStart de Claude Code")
+    s.add_argument("action", choices=["install", "uninstall", "status"]); s.set_defaults(fn=cmd_hooks)
     s = sub.add_parser("inbox"); s.add_argument("action", nargs="?", default="list", choices=["list", "accept", "reject"])
     s.add_argument("id", nargs="?"); s.add_argument("--project"); s.set_defaults(fn=cmd_inbox)
     s = sub.add_parser("core"); s.add_argument("action", choices=["list", "add", "remove"])

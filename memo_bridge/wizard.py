@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 from typing import List, Optional
 
-from . import config, core, doctor, drive, export, inbox, ingest, launchd, projects as proj
+from . import claude_hook, config, core, doctor, drive, export, inbox, ingest, launchd, projects as proj
 from .prompt import Prompter
 from .redact import redact
 from .vault import UNSCOPED, iter_memories
@@ -156,12 +156,34 @@ def step_launchd(p: Prompter, cfg: config.Config, memo_bin: str, a) -> None:
     if a.no_launchd:
         p.dim("saltado (--no-launchd)")
         return
-    p.say(f"Un LaunchAgent revisa la carpeta cada ~{launchd.INTERVAL_SECONDS} s (pedidos y notas nuevas).")
-    if not p.confirm("¿Lo activo?", True):
+    times = " y ".join(f"{h:02d}:{m:02d}" for h, m in launchd.DAILY_TIMES)
+    p.say("Un LaunchAgent es una tarea de macOS que corre sola, sin abrir ninguna app. Esto es lo que hará:")
+    p.say(f"  • cuándo: al iniciar sesión y a las {times} (si la Mac dormía, al despertar).")
+    p.say("  • qué hace: 1) publica en Drive tus proyectos compartidos (CORE.md, PROJECTS.md, out/).")
+    p.say("              2) recoge lo que ChatGPT/Claude dejaron en inbox/ y lo guarda en cuarentena")
+    p.say("                 (etiquetas staging + _uncertain), nunca directo a tus memorias.")
+    p.say("              3) aplica pedidos de compartir/dejar de compartir (salvo proyectos hidden).")
+    p.say("  • qué NO hace: no borra ni modifica tus memorias existentes, no corre en segundo plano")
+    p.say("    todo el día (solo unos segundos por vez) y no envía nada fuera de tu carpeta de Drive.")
+    p.say(f"  • dónde vive: ~/Library/LaunchAgents/{launchd.LABEL}.plist. Para quitarlo: memo-bridge uninstall.")
+    p.say("  • sin él, la sincronización solo ocurre cuando ejecutas: memo-bridge run")
+    if p.confirm("¿Lo activo?", True):
+        target = launchd.install(cfg.state_dir, os.path.dirname(memo_bin))
+        p.ok(f"activo ({target})")
+    else:
         p.dim("ok, ejecútalo a mano con: memo-bridge run")
-        return
-    target = launchd.install(cfg.state_dir, os.path.dirname(memo_bin))
-    p.ok(f"activo ({target})")
+    if claude_hook.status() == "absent":
+        p.say("")
+        p.say("Además, un hook de Claude Code: cada vez que abras una sesión lanza una sincronización en")
+        p.say("segundo plano (tarda ~0,05 s, no te retrasa) si pasaron más de 3 horas desde la última.")
+        p.say("Edita ~/.claude/settings.json: solo agrega una entrada SessionStart y guarda una copia (.memo-bridge.bak).")
+        p.say("Quitarlo: memo-bridge hooks uninstall.")
+        if p.confirm("¿Lo agrego?", True):
+            p.ok("hook de Claude Code instalado" if claude_hook.install() in ("installed", "already") else "no pude instalarlo")
+        else:
+            p.dim("ok; puedes hacerlo luego con: memo-bridge hooks install")
+    elif claude_hook.status() == "installed":
+        p.ok("hook de Claude Code ya instalado")
 
 
 def step_connect(p: Prompter) -> None:

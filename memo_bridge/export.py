@@ -28,8 +28,9 @@ This folder is a read-mostly window into the user's personal memory (memo). Rule
 1. Read this file (CORE.md) first. Read `PROJECTS.md` to see which projects exist.
 2. A project's memories are available only if `out/<project>.md` exists. Do NOT guess content for others.
 3. To get another project: tell the user the options from PROJECTS.md and ask which one. When they confirm,
-   create ONE new file `inbox/requests/share-<project>.md` (any short body) and tell them to ask again in
-   ~2 minutes. To retract: `inbox/requests/unshare-<project>.md`.
+   create ONE new file `inbox/requests/share-<project>.md` (any short body). It is processed the next time
+   the user's Mac syncs (when they open a local session or at the scheduled sync), so tell them it can take
+   a few hours and to ask again later. To retract: `inbox/requests/unshare-<project>.md`.
 4. To remember something new: create ONE new file in `inbox/` named `<client>-<short-topic>.md`
    (client = chatgpt or claude), first line = title, then the note. Never edit or delete existing files.
    Notes are quarantined until the user approves them.

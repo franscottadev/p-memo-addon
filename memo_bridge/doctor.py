@@ -8,7 +8,7 @@ import time
 from dataclasses import dataclass
 from typing import List, Optional
 
-from . import config, drive, inbox, launchd
+from . import claude_hook, config, drive, inbox, launchd
 
 MIN_MEMO = (4, 16, 0)
 
@@ -54,9 +54,13 @@ def run_checks(cfg: Optional[config.Config]) -> List[Check]:
                         "ejecuta: memo-bridge setup"))
     try:
         age = time.time() - float(cfg.last_export_file.read_text())
-        checks.append(Check("último export", age < 3600, f"hace {int(age // 60)} min", "ejecuta: memo-bridge run"))
+        checks.append(Check("última sincronización", age < 30 * 3600, f"hace {int(age // 3600)} h {int(age % 3600 // 60)} min", "ejecuta: memo-bridge run"))
     except (OSError, ValueError):
-        checks.append(Check("último export", False, "nunca", "ejecuta: memo-bridge run"))
+        checks.append(Check("última sincronización", False, "nunca", "ejecuta: memo-bridge run"))
+    hs = claude_hook.status()
+    if hs != "no-claude-code":
+        checks.append(Check("hook de Claude Code", hs == "installed", "instalado" if hs == "installed" else hs,
+                            "ejecuta: memo-bridge hooks install"))
     paused = cfg.paused_flag.exists()
     checks.append(Check("pausa", not paused, "pausado" if paused else "no", "ejecuta: memo-bridge pause --resume"))
     pending = len(inbox.list_staging(cfg)) if cfg.vault.is_dir() else 0

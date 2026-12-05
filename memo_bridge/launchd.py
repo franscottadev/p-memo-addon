@@ -9,20 +9,20 @@ from pathlib import Path
 from typing import Callable, List, Optional
 
 LABEL = "com.memo-bridge.agent"
-INTERVAL_SECONDS = 90
+DAILY_TIMES = ((9, 0), (18, 0))  # also runs at login (RunAtLoad); launchd runs missed jobs on wake
 
 
 def plist_path() -> Path:
     return Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
 
 
-def build_plist(python: str, memo_bin_dir: str, log_dir: Path, interval: int = INTERVAL_SECONDS) -> dict:
+def build_plist(python: str, memo_bin_dir: str, log_dir: Path) -> dict:
     path = ":".join(dict.fromkeys([memo_bin_dir, str(Path.home() / ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]))
     return {
         "Label": LABEL,
         "ProgramArguments": [python, "-m", "memo_bridge.cli", "run"],
         "EnvironmentVariables": {"PATH": path},
-        "StartInterval": interval,
+        "StartCalendarInterval": [{"Hour": h, "Minute": m} for h, m in DAILY_TIMES],
         "RunAtLoad": True,
         "StandardOutPath": str(log_dir / "launchd.out"),
         "StandardErrorPath": str(log_dir / "launchd.err"),

@@ -8,7 +8,7 @@ from argparse import Namespace
 from pathlib import Path
 from unittest import mock
 
-from memo_bridge import config, doctor, drive, export, ingest, inbox, launchd, projects as proj, wizard
+from memo_bridge import claude_hook, cli, config, doctor, drive, export, ingest, inbox, launchd, projects as proj, wizard
 from memo_bridge.prompt import Prompter
 from tests.test_bridge import Base, write_mem
 
@@ -63,7 +63,9 @@ class Launchd(unittest.TestCase):
             data = plistlib.loads(target.read_bytes())
             self.assertEqual(data["ProgramArguments"], ["/py/bin/python", "-m", "memo_bridge.cli", "run"])
             self.assertTrue(data["EnvironmentVariables"]["PATH"].startswith("/opt/x/bin"))
-            self.assertEqual(data["StartInterval"], launchd.INTERVAL_SECONDS)
+            self.assertEqual(data["StartCalendarInterval"], [{"Hour": 9, "Minute": 0}, {"Hour": 18, "Minute": 0}])
+            self.assertTrue(data["RunAtLoad"])
+            self.assertNotIn("StartInterval", data)
             self.assertTrue(any("bootstrap" in a for a in ran))
             self.assertTrue(launchd.uninstall(runner=lambda a: 0, target=target))
             self.assertFalse(target.exists())
@@ -137,6 +139,73 @@ class DoctorTests(Base):
         checks = doctor.run_checks(None)
         out = doctor.render(checks)
         self.assertIn("memo-bridge setup", out)
+
+
+class ClaudeHook(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = Path(self.tmp.name) / "settings.json"
+        self.original = {"model": "x", "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "sh other.sh"}]}],
+                                                  "PreCompact": [{"hooks": [{"type": "command", "command": "keep"}]}]}}
+        self.path.write_text(json.dumps(self.original))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_install_is_surgical_and_idempotent(self):
+        self.assertEqual(claude_hook.status(self.path), "absent")
+        self.assertEqual(claude_hook.install(self.path, command='"/x/memo-bridge" tick --background'), "installed")
+        data = json.loads(self.path.read_text())
+        self.assertEqual(data["model"], "x")
+        self.assertEqual(data["hooks"]["PreCompact"], self.original["hooks"]["PreCompact"])
+        self.assertEqual(data["hooks"]["SessionStart"][0], self.original["hooks"]["SessionStart"][0])
+        self.assertEqual(len(data["hooks"]["SessionStart"]), 2)
+        self.assertEqual(claude_hook.install(self.path, command='"/x/memo-bridge" tick --background'), "already")
+        self.assertEqual(len(json.loads(self.path.read_text())["hooks"]["SessionStart"]), 2)
+        self.assertEqual(json.loads(self.path.with_name("settings.json.memo-bridge.bak").read_text()), self.original)
+
+    def test_uninstall_restores_original_content(self):
+        claude_hook.install(self.path, command='"/x/memo-bridge" tick --background')
+        self.assertEqual(claude_hook.uninstall(self.path), "removed")
+        self.assertEqual(json.loads(self.path.read_text()), self.original)
+        self.assertEqual(claude_hook.uninstall(self.path), "absent")
+
+    def test_refuses_unreadable_and_missing(self):
+        self.path.write_text("{not json")
+        self.assertEqual(claude_hook.install(self.path), "unreadable")
+        self.assertEqual(self.path.read_text(), "{not json")
+        self.assertEqual(claude_hook.install(Path(self.tmp.name) / "nope.json"), "no-claude-code")
+
+
+class Tick(Base):
+    def _configure(self):
+        config.save_config(str(self.vault), str(self.share), "memo")
+
+    def test_tick_debounces_and_respects_pause(self):
+        self._configure()
+        runs = []
+        with mock.patch.object(cli, "cmd_run", lambda a: runs.append(1) or 0):
+            ns = Namespace(max_age=180, background=False)
+            cli.cmd_tick(ns); cli.cmd_tick(ns)
+            self.assertEqual(len(runs), 1)                 # second call is inside the window
+            (self.cfg.state_dir / "last_tick").write_text("0")
+            cli.cmd_tick(ns)
+            self.assertEqual(len(runs), 2)
+            (self.cfg.state_dir / "last_tick").write_text("0")
+            self.cfg.paused_flag.write_text("1")
+            cli.cmd_tick(ns)
+            self.assertEqual(len(runs), 2)                 # paused
+
+    def test_tick_background_spawns_detached_and_returns(self):
+        self._configure()
+        with mock.patch.object(cli.subprocess, "Popen") as popen:
+            self.assertEqual(cli.cmd_tick(Namespace(max_age=1, background=True)), 0)
+        kwargs = popen.call_args.kwargs
+        self.assertTrue(kwargs["start_new_session"])
+        self.assertIn("memo_bridge.cli", popen.call_args.args[0])
+
+    def test_tick_without_config_is_silent_noop(self):
+        self.assertEqual(cli.cmd_tick(Namespace(max_age=1, background=True)), 0)
 
 
 if __name__ == "__main__":

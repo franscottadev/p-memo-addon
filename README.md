@@ -5,7 +5,7 @@
 <h1 align="center">memo-bridge</h1>
 <p align="center">Una sola memoria para ChatGPT, Claude y Claude Code.<br>Tu vault de <a href="https://github.com/jagoff/memo">memo</a> sigue siendo el principal; Google Drive es el buzón.</p>
 
-> **Estado:** v0.2.1, 28 tests unitarios y el instalador + asistente probados de punta a punta contra `memo` real en un vault aislado.
+> **Estado:** v0.2.2, 34 tests unitarios y el instalador + asistente probados de punta a punta contra `memo` real en un vault aislado.
 > Falta validarlo con Google Drive for Desktop real y con los conectores de ChatGPT/Claude. Ver [Pendiente](#pendiente).
 
 ## El problema
@@ -45,9 +45,9 @@ sequenceDiagram
         IA-->>Tú: "X no está compartido. ¿Lo traigo?"
         Tú->>IA: sí
         IA->>D: crea inbox/requests/share-X.md
-        M->>D: detecta el pedido (~90 s)
+        M->>D: detecta el pedido (en la próxima sincronización)
         M->>D: pasa X a shared y publica out/X.md
-        Tú->>IA: "ya, pregunta de nuevo" (~2 min)
+        Tú->>IA: "ya, pregunta de nuevo" (cuando la Mac haya sincronizado)
     end
 ```
 
@@ -91,6 +91,26 @@ stateDiagram-v2
     note right of hidden: invisible en PROJECTS.md y no se puede pedir
 ```
 
+## Cuándo sincroniza
+
+La Mac no sondea todo el tiempo. Revisa la carpeta de Drive (pedidos y notas nuevas) en estos momentos:
+
+```mermaid
+flowchart LR
+    A[Inicias sesión en la Mac] --> S((memo-bridge run))
+    B[09:00 y 18:00<br/>LaunchAgent] --> S
+    C[Abres una sesión de Claude Code<br/>hook SessionStart, máx. 1 vez cada 3 h] --> S
+    D[memo-bridge run<br/>a mano] --> S
+    S --> E[aplica pedidos share/unshare]
+    S --> F[mete notas nuevas a cuarentena]
+    S --> G[actualiza lo compartido en Drive]
+```
+
+- Si la Mac dormía a la hora programada, macOS lo corre al despertar.
+- Un pedido hecho desde el celular espera a la próxima de esas pasadas. Es el costo de no tener un servidor siempre activo.
+- El hook de Claude Code (`memo-bridge hooks install`) solo lanza la pasada **en segundo plano** y no retrasa el inicio de la sesión.
+- Claude Desktop, Codex y ChatGPT Desktop no tienen un gancho equivalente que conozcamos; en ellos manda el LaunchAgent.
+
 ## Seguridad
 
 <p align="center"><img src="docs/img/security-layers.svg" alt="Capas de seguridad" width="100%"></p>
@@ -106,7 +126,7 @@ stateDiagram-v2
 Un solo comando. Necesita macOS (Apple Silicon, igual que memo):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/franscottadev/p-memo-addon/v0.2.1/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/franscottadev/p-memo-addon/v0.2.2/install.sh | bash
 ```
 
 ```mermaid
@@ -141,13 +161,13 @@ Sin terminal interactiva (o con `--yes`) usa valores seguros: no publica el cat�
 |---|---|
 | `MEMO_BRIDGE_YES=1` | No pregunta (usa los valores por defecto) |
 | `MEMO_BRIDGE_SKIP_WIZARD=1` | Instala pero no abre el asistente |
-| `MEMO_BRIDGE_VERSION=0.2.1` | Versión a instalar |
+| `MEMO_BRIDGE_VERSION=0.2.2` | Versión a instalar |
 | `MEMO_BRIDGE_SPEC=<ruta o git+url>` | Instala desde otra fuente (desarrollo) |
 | `MEMO_DATA_DIR=<ruta>` | Si memo falta, vault donde lo instala el instalador de memo |
 
 ### Actualizar y desinstalar
 ```bash
-memo-bridge update          # última versión publicada (o --version 0.2.2)
+memo-bridge update          # última versión publicada (o --version 0.2.3)
 memo-bridge doctor          # diagnóstico con el arreglo de cada problema
 memo-bridge uninstall
 ```
@@ -163,7 +183,9 @@ memo-bridge uninstall
 | `status` | Estado, proyectos compartidos, notas pendientes |
 | `projects list \| share \| unshare \| hide \| unhide \| confirm` | Control por proyecto |
 | `core list \| add \| remove <id>` | Curar `CORE.md` (se guarda en el estado del bridge) |
-| `export` / `ingest` / `run` | Pasos manuales; `run` es un tick del scheduler |
+| `export` / `ingest` / `run` | Pasos manuales; `run` es una pasada completa de sincronización |
+| `tick [--background] [--max-age MIN]` | Disparador silencioso: sincroniza solo si pasó el tiempo mínimo (lo usa el hook) |
+| `hooks install \| uninstall \| status` | Hook SessionStart de Claude Code |
 | `inbox [list] \| accept <id> [--project P] \| reject <id>` | Revisar cuarentena |
 | `pause [--resume]` | Detener export e ingest |
 | `instructions` | Texto para pegar en los Projects |
@@ -184,7 +206,7 @@ memo-share/
 
 - **Mac:** el export es incremental por hash y el ingest es liviano; no toca el recall de memo.
 - **Clientes:** cada lectura es una llamada al conector de Drive. No está medido; mi estimación es +1 a 4 s por consulta.
-- **Primer pedido de un proyecto:** ~1 a 2 min (poll de 90 s + sincronización de Drive). Requiere la Mac prendida.
+- **Primer pedido de un proyecto:** espera a la próxima sincronización de la Mac (ver [Cuándo sincroniza](#cuándo-sincroniza)); puede tardar horas. Para acelerarlo, abre Claude Code o ejecuta `memo-bridge run`.
 - Con la Mac apagada, **la lectura de lo ya compartido sigue funcionando**; las notas nuevas esperan.
 
 ## Pendiente
