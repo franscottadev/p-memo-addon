@@ -5,7 +5,7 @@
 <h1 align="center">memo-bridge</h1>
 <p align="center">Una sola memoria para ChatGPT, Claude y Claude Code.<br>Tu vault de <a href="https://github.com/jagoff/memo">memo</a> sigue siendo el principal; Google Drive es el buzón.</p>
 
-> **Estado:** v0.2.2, 34 tests unitarios y el instalador + asistente probados de punta a punta contra `memo` real en un vault aislado.
+> **Estado:** v0.2.2, 35 tests unitarios y el instalador + asistente probados de punta a punta contra `memo` real en un vault aislado.
 > Falta validarlo con Google Drive for Desktop real y con los conectores de ChatGPT/Claude. Ver [Pendiente](#pendiente).
 
 ## El problema
@@ -154,7 +154,7 @@ Sin terminal interactiva (o con `--yes`) usa valores seguros: no publica el cat�
 ### Tu vault está a salvo
 - memo-bridge **solo lee** tu vault y se acopla al `memo` que ya tienes: nunca ejecuta `init`, `migrate`, `reindex`, `restore` ni cambia su configuración.
 - Lo único que escribe en memo son las notas de cuarentena que crea él mismo (`staging` + `src:<cliente>`), y solo esas puede aceptar o borrar. Cualquier otra memoria es intocable (hay tests que lo comprueban).
-- `memo-bridge uninstall` quita el LaunchAgent y su estado; **tu memo y tu vault no se tocan**.
+- `memo-bridge uninstall` lo quita todo en un paso (LaunchAgent, hook, estado y el propio comando); **tu memo y tu vault no se tocan**.
 
 ### Variables útiles del instalador
 | Variable | Efecto |

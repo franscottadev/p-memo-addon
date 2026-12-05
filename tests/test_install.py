@@ -210,3 +210,21 @@ class Tick(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UninstallSafety(unittest.TestCase):
+    def test_refuses_vault_parents_children_home(self):
+        import tempfile
+        from pathlib import Path
+        from memo_bridge import cli
+        with tempfile.TemporaryDirectory() as d:
+            vault = Path(d) / "a" / "memo"
+            (vault / "proj").mkdir(parents=True)
+            self.assertFalse(cli._safe_to_delete(vault, vault))
+            self.assertFalse(cli._safe_to_delete(vault.parent, vault))
+            self.assertFalse(cli._safe_to_delete(vault / "proj", vault))
+            self.assertFalse(cli._safe_to_delete(Path.home(), None))
+            self.assertFalse(cli._safe_to_delete(Path("/"), None))
+            other = Path(d) / "b" / ".memo-bridge"
+            other.mkdir(parents=True)
+            self.assertTrue(cli._safe_to_delete(other, vault))

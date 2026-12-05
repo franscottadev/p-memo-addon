@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import time
+from pathlib import Path
 from typing import Optional
 
 from . import __version__, audit, claude_hook, config, core, doctor, export, ingest, inbox, launchd, projects as proj
@@ -240,6 +241,35 @@ def cmd_update(a) -> int:
     return subprocess.run(cmd).returncode
 
 
+def _safe_to_delete(target: Path, vault: Optional[Path]) -> bool:
+    """Never delete the vault, its parents or children, the home dir or a filesystem root."""
+    try:
+        t = target.resolve()
+    except OSError:
+        return False
+    if t in (Path("/"), Path.home().resolve()) or len(t.parts) < 3:
+        return False
+    if vault is not None:
+        v = vault.resolve()
+        if t == v or t in v.parents or v in t.parents:
+            return False
+    return True
+
+
+def _remove_program(p) -> None:
+    """Quita el propio comando memo-bridge (uv o pipx) para que desinstalar sea un solo paso."""
+    for tool in ("uv", "pipx"):
+        exe = shutil.which(tool)
+        if not exe:
+            continue
+        args = [exe, "tool", "uninstall", "memo-bridge"] if tool == "uv" else [exe, "uninstall", "memo-bridge"]
+        # desligado: el proceso actual vive dentro del entorno que se va a borrar
+        subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        p.ok("memo-bridge se quita del sistema (en unos segundos el comando deja de existir)")
+        return
+    p.warn("no encontré uv ni pipx; quita el comando a mano con: pipx uninstall memo-bridge")
+
+
 def cmd_uninstall(a) -> int:
     from .prompt import Prompter
     p = Prompter(yes=a.yes)
@@ -249,13 +279,18 @@ def cmd_uninstall(a) -> int:
     if claude_hook.uninstall() == "removed":
         p.ok("hook de Claude Code quitado")
     if cfg and cfg.share_root.name == config.SHARE_DIRNAME and (cfg.share_root / "CORE.md").exists():
-        if p.confirm(f"¿Borro la carpeta compartida {cfg.share_root}? (solo la copia en Drive)", False):
+        if not _safe_to_delete(cfg.share_root, cfg.vault):
+            p.warn("la carpeta compartida coincide con tu vault o lo contiene: no la toco")
+        elif p.confirm(f"¿Borro la carpeta compartida {cfg.share_root}? (solo la copia en Drive)", False):
             shutil.rmtree(cfg.share_root)
             p.ok("carpeta compartida borrada")
-    if p.confirm(f"¿Borro la configuración y el estado de memo-bridge ({config.home()})?", True):
+    if not _safe_to_delete(config.home(), cfg.vault if cfg else None):
+        p.warn(f"{config.home()} no es seguro de borrar (vault o carpeta personal): lo dejo")
+    elif p.confirm(f"¿Borro la configuración y el estado de memo-bridge ({config.home()})?", True):
         shutil.rmtree(config.home(), ignore_errors=True)
         p.ok("estado borrado")
-    p.say("Tu memo y tu vault no se tocaron. Para quitar el comando: `uv tool uninstall memo-bridge` o `pipx uninstall memo-bridge`.")
+    p.say("Tu memo y tu vault no se tocaron.")
+    _remove_program(p)
     return 0
 
 
